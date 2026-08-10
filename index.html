@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sweet Save 🌸</title>
+  
+  <!-- Tailwind CSS สำหรับจัดการความสวยงาม -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- ฟอนต์ ไอติม (Itim) -->
+  <link href="https://fonts.googleapis.com/css2?family=Itim&display=swap" rel="stylesheet">
+  
+  <!-- Import Maps: เติม ?external=react เพื่อป้องกันไม่ให้ esm.sh โหลด React ซ้ำซ้อน (แก้ปัญหาจอขาวจาก Hooks Error) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.2.0",
+        "react-dom/client": "https://esm.sh/react-dom@18.2.0/client?external=react",
+        "lucide-react": "https://esm.sh/lucide-react@0.292.0?external=react"
+      }
+    }
+  </script>
+  
+  <!-- Babel สำหรับแปลงโค้ด JSX ให้ทำงานบนบราวเซอร์ได้ -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <style>
+    body { 
+      font-family: 'Itim', cursive; 
+      letter-spacing: 0.02em; 
+      background-color: #FFF0F5;
+    }
+    .animate-fade-in { 
+      animation: fadeIn 0.3s ease-in-out; 
+    }
+    @keyframes fadeIn { 
+      from { opacity: 0; transform: translateY(5px); } 
+      to { opacity: 1; transform: translateY(0); } 
+    }
+    /* ซ่อน Scrollbar ของ Textarea แต่ยังเลื่อนได้ */
+    textarea::-webkit-scrollbar {
+      display: none;
+    }
+    textarea {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  
+  <!-- พื้นที่สำหรับแสดงผล React -->
+  <div id="root"></div>
+
+  <!-- โค้ด React ทั้งหมด (เพิ่ม data-presets="react" เพื่อให้ Babel แปลง JSX อย่างถูกต้องโดยไม่กระทบ ESM) -->
+  <script type="text/babel" data-type="module" data-presets="react">
+    import React, { useState, useMemo, useEffect } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { 
+      Wallet, TrendingUp, TrendingDown, Calendar, PieChart, Plus, 
+      Edit3, Trash2, Search, Heart, Sparkles, Check, X, ShieldCheck, 
+      Clock, AlertTriangle, Lock, ChevronLeft, ChevronRight, Image as ImageIcon,
+      BarChart3, Target, BookOpen, Key
+    } from 'lucide-react';
+
+    // ฟังก์ชันป้องกัน App พัง (จอขาว) หากรันในบราวเซอร์ที่บล็อก LocalStorage
+    const getSafeStorage = (key, defaultVal) => {
+      try {
+        return localStorage.getItem(key) || defaultVal;
+      } catch (e) {
+        return defaultVal;
+      }
+    };
+
+    // ข้อมูลตัวอย่างเริ่มต้น
+    const INITIAL_DATA = [
+      { id: '1', type: 'income', amount: 32000, category: 'เงินเดือน', date: new Date().toISOString().split('T')[0], note: 'เงินเดือนประจำเดือนนี้ 🌸', createdAt: new Date().toISOString() },
+      { id: '2', type: 'expense', amount: 125, category: 'อาหารเครื่องดื่ม', date: new Date().toISOString().split('T')[0], note: 'ชาไข่มุกหวาน 25% 🧋', createdAt: new Date().toISOString() },
+      { id: '3', type: 'expense', amount: 450, category: 'เสื้อผ้า', date: new Date().toISOString().split('T')[0], note: 'เสื้อกระต่ายน่ารัก 🐰', createdAt: new Date().toISOString() },
+      { id: '4', type: 'expense', amount: 1200, category: 'ที่พัก', date: new Date(Date.now() - 86400000).toISOString().split('T')[0], note: 'ค่าน้ำค่าไฟเดือนนี้ ⚡', createdAt: new Date(Date.now() - 86400000).toISOString() },
+      { id: '5', type: 'income', amount: 1500, category: 'งานฟรีแลนซ์', date: new Date(Date.now() - 86400000 * 2).toISOString().split('T')[0], note: 'ออกแบบ โลโก้คิวท์ๆ ✨', createdAt: new Date(Date.now() - 86400000 * 2).toISOString() }
+    ];
+
+    const THAI_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+
+    // ตัวเลือกอารมณ์ประจำวัน
+    const MOODS = [
+      { id: 'awesome', label: 'สุดยอด', type: 'awesome' },
+      { id: 'good', label: 'ดี', type: 'good' },
+      { id: 'normal', label: 'เฉยๆ', type: 'normal' },
+      { id: 'sad', label: 'เศร้า', type: 'sad' },
+      { id: 'stressed', label: 'เครียด', type: 'stressed' },
+    ];
+
+    const MOOD_EMOJIS = {
+      awesome: '🤩',
+      good: '😊',
+      normal: '😐',
+      sad: '🥺',
+      stressed: '😫'
+    };
+
+    // Component ไอคอนหน้ายิ้มลายเส้น
+    const MoodIcon = ({ type, isActive }) => {
+      const color = isActive ? "#FF8DA1" : "#B09E9F";
+      const strokeWidth = isActive ? "2.5" : "1.5";
+      
+      let faceElements = null;
+      if (type === 'awesome') {
+        faceElements = (
+          <>
+            <path d="M8 9C8 9 8.5 8 9.5 8C10.5 8 11 9 11 9" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+            <path d="M13 9C13 9 13.5 8 14.5 8C15.5 8 16 9 16 9" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+            <path d="M8 13.5C8 13.5 10 17 12 17C14 17 16 13.5 16 13.5H8Z" fill={isActive ? color : "none"} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"/>
+          </>
+        );
+      } else if (type === 'good') {
+        faceElements = (
+          <>
+            <path d="M8 9C8 9 8.5 8 9.5 8C10.5 8 11 9 11 9" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+            <path d="M13 9C13 9 13.5 8 14.5 8C15.5 8 16 9 16 9" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+            <path d="M8 14C8 14 9.5 16 12 16C14.5 16 16 14 16 14" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+          </>
+        );
+      } else if (type === 'normal') {
+        faceElements = (
+          <>
+            <circle cx="8.5" cy="9.5" r="1" fill={color}/>
+            <circle cx="15.5" cy="9.5" r="1" fill={color}/>
+            <path d="M8 15H16" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+          </>
+        );
+      } else if (type === 'sad') {
+        faceElements = (
+          <>
+            <path d="M8 9.5C8 9.5 8.5 8.5 9.5 8.5C10.5 8.5 11 9.5 11 9.5" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+            <path d="M13 9.5C13 9.5 13.5 8.5 14.5 8.5C15.5 8.5 16 9.5 16 9.5" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+            <path d="M8 16C8 16 9.5 14 12 14C14.5 14 16 16 16 16" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+          </>
+        );
+      } else if (type === 'stressed') {
+        faceElements = (
+          <>
+            <path d="M7 8L10 10M10 8L7 10" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+            <path d="M14 8L17 10M17 8L14 10" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round"/>
+            <path d="M8 15L10 14L12 15L14 14L16 15" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"/>
+          </>
+        );
+      }
+
+      return (
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="12" cy="12" r="10" stroke={color} strokeWidth={strokeWidth}/>
+          {faceElements}
+        </svg>
+      );
+    };
+
+    function App() {
+      const [transactions, setTransactions] = useState(INITIAL_DATA);
+      const [activeTab, setActiveTab] = useState('daily');
+      const [isAdmin, setIsAdmin] = useState(false);
+      
+      const [isModalOpen, setIsModalOpen] = useState(false);
+      const [editingItem, setEditingItem] = useState(null);
+      const [deletingItem, setDeletingItem] = useState(null);
+      
+      const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+      const [passwordInput, setPasswordInput] = useState('');
+      const [loginError, setLoginError] = useState('');
+      
+      // ใช้ getSafeStorage เพื่อป้องกัน App Crash
+      const [adminPassword, setAdminPassword] = useState(() => getSafeStorage('adminPassword', '1234'));
+      const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+      const [newPasswordInput, setNewPasswordInput] = useState('');
+      const [passwordChangeSuccess, setPasswordChangeSuccess] = useState(false);
+
+      const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+      const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+      const [searchQuery, setSearchQuery] = useState('');
+
+      const [calendarViewDate, setCalendarViewDate] = useState(new Date(selectedDate));
+
+      const [dailyGoals, setDailyGoals] = useState(() => {
+        try {
+          return JSON.parse(localStorage.getItem('sweetSaveGoals')) || {};
+        } catch {
+          return {};
+        }
+      });
+      const [goalInput, setGoalInput] = useState('');
+      const [showGoalSavedFeedback, setShowGoalSavedFeedback] = useState(false);
+
+      const [dailyMoods, setDailyMoods] = useState(() => {
+        try {
+          const savedData = JSON.parse(localStorage.getItem('sweetSaveMoods')) || {};
+          const formattedData = {};
+          Object.keys(savedData).forEach(date => {
+            if (typeof savedData[date] === 'string') {
+              formattedData[date] = { moodId: savedData[date], note: '' };
+            } else {
+              formattedData[date] = savedData[date];
+            }
+          });
+          return formattedData;
+        } catch {
+          return {};
+        }
+      });
+
+      const [noteInput, setNoteInput] = useState('');
+      const [showSavedFeedback, setShowSavedFeedback] = useState(false);
+
+      const [logo, setLogo] = useState(() => getSafeStorage('shopLogo', 'https://placehold.co/100x100/FFB6C1/FFFFFF?text=Logo'));
+      const [coverImage, setCoverImage] = useState(() => getSafeStorage('shopCover', 'https://placehold.co/800x300/FFE4E1/FF8DA1?text=Shop+Cover'));
+      const [shopName, setShopName] = useState(() => getSafeStorage('shopName', 'Sweet Save'));
+      const [isEditingName, setIsEditingName] = useState(false);
+      const [tempShopName, setTempShopName] = useState('');
+
+      const handleLogoChange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (e
